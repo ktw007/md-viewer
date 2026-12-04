@@ -1,0 +1,21 @@
+# Keep the new workspace and normalized fixture text identical across platforms.
+apps/** text eol=lf
+packages/** text eol=lf
+crates/** text eol=lf
+contracts/** text eol=lf
+docs/design/** text eol=lf
+tests/e2e/** text eol=lf
+.github/workflows/m0.yml text eol=lf
+package.json text eol=lf
+pnpm-*.yaml text eol=lf
+Cargo.toml text eol=lf
+Cargo.lock text eol=lf
+rust-toolchain.toml text eol=lf
+*.ts text eol=lf
+*.mjs text eol=lf
+
+# Never normalize codec oracle bytes or embedded fonts/icons.
+*.bin binary -eol
+*.woff2 binary -eol
+*.ico binary -eol
+*.png binary -eol

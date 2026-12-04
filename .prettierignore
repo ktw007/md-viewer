@@ -1,0 +1,4 @@
+packages/theme/fonts/
+**/dist/
+pnpm-lock.yaml
+Cargo.lock

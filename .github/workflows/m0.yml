@@ -1,0 +1,110 @@
+name: M0 editor validation
+
+on:
+  push:
+    branches: [main]
+    paths: &workspace_paths
+      - 'apps/**'
+      - 'packages/**'
+      - 'crates/**'
+      - 'contracts/**'
+      - 'docs/design/**'
+      - 'tests/e2e/**'
+      - 'scripts/check-*.mjs'
+      - 'scripts/run-m0-benchmark.mjs'
+      - 'scripts/generate-encoding-fixtures.py'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'rust-toolchain.toml'
+      - 'package.json'
+      - 'pnpm-*.yaml'
+      - 'tsconfig.json'
+      - 'env.d.ts'
+      - 'vitest.config.ts'
+      - 'playwright.config.ts'
+      - 'eslint.config.mjs'
+      - '.prettier*'
+      - '.gitattributes'
+      - '.github/workflows/m0.yml'
+  pull_request:
+    branches: [main]
+    paths: *workspace_paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.13.0'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm format:check
+      - run: pnpm check
+      - run: pnpm lint
+      - run: pnpm test
+      - run: pnpm contrast
+      - run: pnpm build
+      - run: pnpm budget
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:e2e
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: m0-browser-evidence
+          path: |
+            artifacts/screenshots/
+            test-results/
+          if-no-files-found: ignore
+
+  core:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.98.1'
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all --check
+      - run: cargo clippy --locked -p md-viewer-core --all-targets -- -D warnings
+      - run: cargo test --locked -p md-viewer-core
+
+  windows-native:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.13.0'
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.98.1'
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: pnpm install --frozen-lockfile
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo test --locked -p md-viewer-desktop --lib
+      - run: pnpm desktop:build --bundles nsis
+      - run: pnpm bench --smoke
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: m0-windows-validation
+          path: |
+            target/release/md-viewer-desktop.exe
+            target/release/bundle/nsis/*
+            artifacts/benchmarks/*.json
+          if-no-files-found: ignore

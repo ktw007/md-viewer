@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="paper-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FDFCF9" />
+      <stop offset="100%" stop-color="#F5F2EA" />
+    </linearGradient>
+    <linearGradient id="rim" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#E7E1D4" />
+      <stop offset="100%" stop-color="#CFC7B6" />
+    </linearGradient>
+    <linearGradient id="ribbon" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#B6422F" />
+      <stop offset="100%" stop-color="#963222" />
+    </linearGradient>
+    <filter id="ribbon-shadow" x="-20%" y="-10%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="4" stdDeviation="4" flood-color="#26231F" flood-opacity="0.16" />
+    </filter>
+    <clipPath id="tile-clip">
+      <rect x="28" y="28" width="456" height="456" rx="108" />
+    </clipPath>
+  </defs>
+
+  <!-- Outer warm border frame -->
+  <rect x="20" y="20" width="472" height="472" rx="116" fill="url(#rim)" />
+
+  <!-- Inner warm cotton paper tile -->
+  <rect x="34" y="34" width="444" height="444" rx="102" fill="url(#paper-bg)" />
+
+  <!-- Subtle inner top highlight -->
+  <rect
+    x="35"
+    y="35"
+    width="442"
+    height="442"
+    rx="101"
+    fill="none"
+    stroke="#FFFFFF"
+    stroke-opacity="0.7"
+    stroke-width="2"
+  />
+
+  <!-- Vermilion cinnabar bookmark ribbon at top-right -->
+  <g clip-path="url(#tile-clip)">
+    <path
+      d="M 332 24 L 392 24 L 392 126 L 362 104 L 332 126 Z"
+      fill="url(#ribbon)"
+      filter="url(#ribbon-shadow)"
+    />
+  </g>
+
+  <!-- Editorial serif M with integrated Markdown downward arrow on right leg -->
+  <g fill="#26231F">
+    <!-- Top-left serif cap -->
+    <path d="M 118 164 L 188 164 L 188 180 L 168 184 L 154 334 L 178 340 L 178 356 L 108 356 L 108 340 L 132 334 L 146 184 L 118 178 Z" />
+    <!-- Left diagonal down to center valley -->
+    <path d="M 164 164 L 194 164 L 264 316 L 250 356 L 234 356 L 160 190 Z" />
+    <!-- Right diagonal up from center valley -->
+    <path d="M 244 320 L 312 164 L 336 164 L 336 190 L 258 356 L 244 356 Z" />
+    <!-- Right vertical stem + top serif + downward Markdown arrow -->
+    <path d="M 312 164 L 386 164 L 386 178 L 360 184 L 364 316 L 398 316 L 346 372 L 294 316 L 328 316 L 324 184 L 312 180 Z" />
+  </g>
+</svg>

@@ -1,0 +1,32 @@
+{
+  "loaded": {
+    "text": "hello\n",
+    "encoding": { "kind": "utf8" },
+    "newline": { "kind": "lf" },
+    "hash": "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03",
+    "size": 6,
+    "readonly": false,
+    "confidence": "certain",
+    "lossless": true,
+    "largeFile": false,
+    "mtimeMs": 0
+  },
+  "request": { "text": "edited\n", "baseHash": "base", "force": false },
+  "saved": {
+    "kind": "saved",
+    "hash": "saved",
+    "mtimeMs": 0,
+    "newlineNormalized": false,
+    "atomic": true,
+    "durabilityConfirmed": true
+  },
+  "conflict": {
+    "kind": "conflict",
+    "diskText": "disk",
+    "diskHash": "hash",
+    "encoding": { "kind": "legacy", "name": "Big5" },
+    "newline": { "kind": "cr-lf" }
+  },
+  "unrepresentable": { "kind": "unrepresentable", "firstChar": "😀", "position": 2 },
+  "error": { "kind": "out-of-scope" }
+}

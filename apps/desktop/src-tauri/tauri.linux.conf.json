@@ -1,0 +1,18 @@
+{
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "md-viewer M0",
+        "width": 1180,
+        "height": 800,
+        "minWidth": 640,
+        "minHeight": 480,
+        "decorations": true,
+        "backgroundColor": "#FBFAF7",
+        "visible": false
+      }
+    ]
+  },
+  "bundle": { "targets": ["appimage", "deb"] }
+}

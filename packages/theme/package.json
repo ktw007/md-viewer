@@ -1,0 +1,10 @@
+{
+  "name": "@md-viewer/theme",
+  "private": true,
+  "version": "0.0.0",
+  "exports": {
+    "./tokens.css": "./tokens.css",
+    "./content.css": "./content.css",
+    "./fonts.css": "./fonts.css"
+  }
+}

@@ -1,0 +1,136 @@
+import { EditorState, EditorSelection } from '@codemirror/state';
+import { markdown } from '@codemirror/lang-markdown';
+import { markdownExtensions } from '@md-viewer/markdown';
+import { expect, it } from 'vitest';
+import { buildInline } from '../src/preview/inline';
+import { buildBlocks, assetResolver, blockPreview } from '../src/preview/blocks';
+import { focusEffect, previewContext } from '../src/preview/context';
+import { isRevealed } from '../src/preview/reveal';
+
+const stateFor = (doc: string) =>
+  EditorState.create({
+    doc,
+    extensions: [markdown({ extensions: markdownExtensions }), assetResolver.of((url) => url)],
+  });
+const context = (position: number) => ({
+  focused: true,
+  selections: [{ from: position, to: position }],
+});
+it.each([0, 1, 4, 5, 6])(
+  'reveals strong markers when the cursor intersects inclusive endpoints at %d',
+  (position) => {
+    const state = stateFor('**加粗** 后文');
+    expect(
+      buildInline(state, [{ from: 0, to: state.doc.length }], context(position)).filter(
+        (item) => item.kind === 'hide',
+      ),
+    ).toHaveLength(0);
+  },
+);
+it('hides markers outside the element and keeps the Markdown text unchanged', () => {
+  const state = stateFor('**加粗** 后文');
+  expect(
+    buildInline(state, [{ from: 0, to: state.doc.length }], context(8)).filter(
+      (item) => item.kind === 'hide',
+    ),
+  ).toHaveLength(2);
+  expect(state.doc.toString()).toBe('**加粗** 后文');
+});
+it('renders everything after blur regardless of selection', () => {
+  expect(isRevealed({ from: 0, to: 4 }, { focused: false, selections: [{ from: 1, to: 2 }] })).toBe(
+    false,
+  );
+});
+it('reveals an element intersected by any selection', () => {
+  expect(
+    isRevealed(
+      { from: 10, to: 15 },
+      {
+        focused: true,
+        selections: EditorSelection.create([
+          EditorSelection.cursor(0),
+          EditorSelection.range(12, 18),
+        ]).ranges,
+      },
+    ),
+  ).toBe(true);
+});
+it('keeps a formula adjacent to the caret as source', () => {
+  const state = stateFor('$x$ 后文');
+  expect(
+    buildInline(state, [{ from: 0, to: state.doc.length }], context(3)).some(
+      (item) => item.kind === 'formula',
+    ),
+  ).toBe(false);
+  expect(
+    buildInline(state, [{ from: 0, to: state.doc.length }], context(4)).some(
+      (item) => item.kind === 'formula',
+    ),
+  ).toBe(true);
+});
+it('reveals an entire table when a multiline selection touches its lines', () => {
+  const state = stateFor('前文\n\n| 甲 | 乙 |\n| --- | --- |\n| 一 | 二 |\n\n后文');
+  expect(
+    buildBlocks(state, [{ from: 0, to: state.doc.length }], {
+      focused: true,
+      selections: [{ from: 0, to: 15 }],
+    })[0]?.reveal,
+  ).toBe(true);
+});
+it('does not regenerate decorations inside a composition line', () => {
+  const state = stateFor('**输入中**\n\n*x*');
+  const items = buildInline(state, [{ from: 0, to: state.doc.length }], {
+    ...context(3),
+    frozen: { from: 0, to: 7 },
+  });
+  expect(items.every((item) => item.from > 7)).toBe(true);
+});
+it('does not replace unsafe image source with a loadable widget', () => {
+  const state = stateFor('![alt](javascript:alert)\n\n后文');
+  expect(
+    buildBlocks(state, [{ from: 0, to: state.doc.length }], context(state.doc.length))[0]?.url,
+  ).toBe('');
+});
+
+const decoratedState = (doc: string) =>
+  EditorState.create({
+    doc,
+    extensions: [markdown({ extensions: markdownExtensions }), previewContext, blockPreview],
+  });
+const blockRanges = (state: EditorState) => {
+  const ranges: [number, number][] = [];
+  state.field(blockPreview).between(0, state.doc.length, (from, to) => {
+    ranges.push([from, to]);
+  });
+  return ranges;
+};
+it('a local paragraph edit preserves remote table and formula previews at their mapped positions', () => {
+  const state = decoratedState(
+    '前文\n\n| 甲 | 乙 |\n| --- | --- |\n| 一 | 二 |\n\n后文\n\n$$\nx^2\n$$',
+  );
+  const before = blockRanges(state);
+  const after = state.update({ changes: { from: 0, insert: '新增' } }).state;
+  expect(before).toHaveLength(2);
+  expect(blockRanges(after)).toEqual(before.map(([from, to]) => [from + 2, to + 2]));
+});
+it('a table stops being a widget when its separator becomes ordinary text', () => {
+  const text = '前文\n\n| 甲 | 乙 |\n| --- | --- |\n| 一 | 二 |\n\n后文';
+  const state = decoratedState(text);
+  const start = text.indexOf('| ---');
+  const after = state.update({
+    changes: { from: start, to: text.indexOf('\n', start), insert: '普通段落' },
+  }).state;
+  expect(blockRanges(state)).toHaveLength(1);
+  expect(blockRanges(after)).toEqual([]);
+});
+it('focus and blur toggle only the selected block without disturbing remote blocks', () => {
+  const text = '前文\n\n| 甲 | 乙 |\n| --- | --- |\n| 一 | 二 |\n\n后文\n\n$$\nx^2\n$$';
+  const tablePos = text.indexOf('| 甲');
+  const state = decoratedState(text).update({
+    selection: { anchor: tablePos },
+    effects: focusEffect.of(true),
+  }).state;
+  expect(blockRanges(state)).toHaveLength(1); // table revealed, remote formula still replaced
+  const blurred = state.update({ effects: focusEffect.of(false) }).state;
+  expect(blockRanges(blurred)).toHaveLength(2); // both table and formula replaced
+});

@@ -1,0 +1,17 @@
+{
+  "name": "@md-viewer/markdown",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./sanitize": "./src/sanitize.ts"
+  },
+  "dependencies": {
+    "@lezer/markdown": "1.8.1",
+    "@lezer/common": "1.5.5",
+    "@lezer/highlight": "1.2.5",
+    "entities": "9.0.0",
+    "dompurify": "3.4.18"
+  }
+}

@@ -4,6 +4,46 @@
 
 [简体中文](README.md) | [English](README.en.md)
 
+项目已开始按 [设计总纲](docs/design/00-总纲.md) 重构为 Tauri 2、React、CodeMirror 6 和 Rust 的 Markdown 编辑器。当前工作分支为 `refactor/m0-tauri-codemirror`，处于 M0 技术验证，尚未进入 M1。验证结果、实际测量和人工待办见 [M0 验证报告](docs/design/M0-验证报告.md)。
+
+## 重构开发（M0）
+
+前置工具：Node 26.13.0、pnpm 10.10.0、Rust 1.98.1。Windows 原生开发另需 Visual Studio C++ 桌面工具和 WebView2 Runtime。新旧程序使用不同的应用标识，旧 C++ 源码及现有 Release 保留。
+
+```powershell
+pnpm install --frozen-lockfile
+pnpm dev                 # 浏览器调试，http://localhost:1420
+pnpm desktop:dev         # 原生 Tauri 窗口
+```
+
+M0 支持单文档打开、手动保存、实时 / 源码 / 阅读视图、公式与表格预览、外部改动合并及未保存关闭提示。浏览器使用内存样例文件；原生窗口读写实际选择的文件。自动保存、标签页会话、另存为和导出属于 M1。
+
+浏览器地址加 `?prototype=1` 可审阅静态界面，加 `?components=1` 查看组件，加 `?lab=1` 运行编辑器测量。真实输入法验证样例在 [ime.md](apps/desktop/src/fixtures/ime.md)，用例和判定标准见 [08 技术验证计划](docs/design/08-技术验证计划.md)。
+
+```powershell
+pnpm check
+pnpm lint
+pnpm format:check
+pnpm test
+pnpm exec playwright install chromium
+pnpm test:e2e
+pnpm contrast
+pnpm build
+pnpm budget
+cargo test --locked      # 默认只测试不依赖外壳的 core
+cargo fmt --all --check
+cargo clippy --locked --workspace --all-targets -- -D warnings
+
+pnpm desktop:build --no-bundle  # 生成最新原生发布构建
+pnpm bench                      # 原生窗口里的 1 MiB / 1000 次输入测量
+pnpm bench --smoke              # 原生文件、图片、监视和单实例冒烟
+pnpm desktop:build --bundles nsis
+```
+
+原生程序位于 `target/release/md-viewer-desktop.exe`，安装程序位于 `target/release/bundle/nsis/`。测量报告和截图位于 `artifacts/`，不提交到 Git。性能脚本记录事务到下一动画帧的时间，真实按键到屏幕的延迟及微软 / 搜狗输入法仍需实测。
+
+以下内容是现有 C++ 阅读器的使用与构建说明。
+
 Windows 原生桌面应用,用 C++20 和 Win32 做窗口外壳,用 WebView2 渲染页面。只做一件事:把本地的 `.md` 文件排成适合长时间阅读的样子。
 
 ## 特点
@@ -176,7 +216,7 @@ md-viewer/
 
 ## 许可证
 
-本项目代码以 MIT 许可证发布,详见 [LICENSE](LICENSE)。内置字体 Source Serif 4 与思源宋体采用 SIL Open Font License 1.1(见 [page/fonts/OFL.txt](page/fonts/OFL.txt))。md4c 采用 MIT 许可证,见 [third_party/md4c/LICENSE.md](third_party/md4c/LICENSE.md)。WIL 采用 MIT 许可证。
+本项目代码以 MIT 许可证发布,详见 [LICENSE](LICENSE)。内置字体 Source Serif 4 与思源宋体采用 SIL Open Font License 1.1(见 [字体许可证](page-fonts-OFL.txt))。md4c 采用 MIT 许可证,见 [third_party/md4c/LICENSE.md](third_party/md4c/LICENSE.md)。WIL 采用 MIT 许可证。
 
 WebView2 SDK 不包含在本仓库中;如果将来的安装包附带 WebView2Loader,该部分遵循微软的许可条款,而非 MIT。
 

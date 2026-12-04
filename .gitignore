@@ -7,5 +7,14 @@ third_party/wil/
 tests/fixtures/.preview/
 temp-img/
 
-docs/
 dist/
+
+# New TypeScript / Rust workspace (the C++ implementation remains alongside it).
+node_modules/
+**/dist/
+target/
+coverage/
+playwright-report/
+test-results/
+artifacts/
+*.log
