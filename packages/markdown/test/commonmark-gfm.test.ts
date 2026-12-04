@@ -18,7 +18,7 @@ describe('CommonMark & GFM spec regression suite', () => {
 
   it('renders fenced code blocks with info strings and HTML escaping', () => {
     expect(render('```ts\nconst x = 1 < 2;\n```')).toBe(
-      '<pre><code class="language-ts">const x = 1 &lt; 2;\n</code></pre>\n',
+      '<pre data-lang="ts"><code class="language-ts">const x = 1 &lt; 2;\n</code></pre>\n',
     );
     expect(render('    indented <tag>\n')).toBe('<pre><code>indented &lt;tag&gt;\n</code></pre>\n');
   });

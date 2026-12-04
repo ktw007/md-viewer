@@ -1,11 +1,17 @@
 import { test, expect } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 
-test('live/source mode changes keep one editor and preserve undo', async ({ page }) => {
+test('default read mode enters live edit on double click and preserves undo across views', async ({
+  page,
+}) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/');
+  await expect(page.locator('.reading-pane')).toBeVisible();
+  await expect(page.getByRole('combobox', { name: '视图' })).toHaveValue('read');
+  await page.locator('.reading-pane p').first().dblclick();
   await expect(page.locator('.cm-editor')).toBeVisible();
+  await expect(page.getByRole('combobox', { name: '视图' })).toHaveValue('live');
   await page.locator('.cm-editor').evaluate((element) => {
     element.setAttribute('data-instance', 'original');
   });
@@ -60,6 +66,7 @@ test('closing and creating a document keeps an attached editor', async ({ page }
 
 test('dirty document close can be cancelled without losing text', async ({ page }) => {
   await page.goto('/');
+  await page.locator('.reading-pane p').first().dblclick();
   await page.getByRole('textbox', { name: 'Markdown' }).click();
   await page.keyboard.insertText('保留文字');
   await page.getByRole('button', { name: '关闭文档', exact: true }).click();
@@ -116,6 +123,7 @@ test('synthetic composition does not lose or duplicate inserted Chinese text', a
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/');
+  await page.locator('.reading-pane p').first().dblclick();
   await page.getByRole('textbox', { name: 'Markdown' }).focus();
   await page.keyboard.press('Control+Home');
   await page.locator('.cm-content').dispatchEvent('compositionstart', { data: '' });

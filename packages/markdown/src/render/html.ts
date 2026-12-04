@@ -288,7 +288,8 @@ export function renderToHtml(text: string, tree: Tree, options: RenderOptions = 
         const info = language ? (source(language).trim().split(/\s/)[0] ?? '') : '';
         if (info === 'mermaid') needs.mermaid = true;
         const code = node.getChildren('CodeText').map(source).join('');
-        return `<pre${position(node)}><code${info ? ` class="language-${escapeHtml(info)}"` : ''}>${escapeHtml(code)}${code.endsWith('\n') ? '' : '\n'}</code></pre>\n`;
+        const langAttr = info ? ` data-lang="${escapeHtml(info)}"` : '';
+        return `<pre${langAttr}${position(node)}><code${info ? ` class="language-${escapeHtml(info)}"` : ''}>${escapeHtml(code)}${code.endsWith('\n') ? '' : '\n'}</code></pre>\n`;
       }
       case 'Table': {
         const header = node.getChild('TableHeader');

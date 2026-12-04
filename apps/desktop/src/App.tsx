@@ -131,7 +131,7 @@ export function App({ platform }: { platform: Platform }) {
   const runSession = useRef(createSerialExecutor()).current;
   const benchmarkActive = useRef(false);
   const forwardedPaths = useRef<string[]>([]);
-  const viewMode = useRef<ViewMode>('live');
+  const viewMode = useRef<ViewMode>('read');
   const openRef = useRef<(path: string) => Promise<void>>(async () => {});
   const closeRef = useRef<() => Promise<void>>(async () => {});
   const diskRef = useRef<(change: DiskChange) => void>(() => {});
@@ -140,7 +140,7 @@ export function App({ platform }: { platform: Platform }) {
   const [panel, setPanel] = useState('files');
   const [settings, setSettings] = useState(false);
   const [palette, setPalette] = useState<'files' | 'commands' | null>(null);
-  const [view, setView] = useState<ViewMode>('live');
+  const [view, setView] = useState<ViewMode>('read');
   const [present, setPresent] = useState(true);
   const [filename, setFilename] = useState(t('welcome') + '.md');
   const [status, setStatus] = useState<string>(t('unsaved'));
@@ -154,7 +154,14 @@ export function App({ platform }: { platform: Platform }) {
   );
   const [entries, setEntries] = useState<Entry[]>([]);
   const [query, setQuery] = useState('');
-  const [readHtml, setReadHtml] = useState('');
+  const [readHtml, setReadHtml] = useState(
+    () =>
+      renderToHtml(welcome, markdownParser.parse(welcome), {
+        positions: true,
+        sanitizeRawHtml,
+        resolveUrl: (url, kind) => (kind === 'image' ? platform.assets.urlFor(null, url) : url),
+      }).html,
+  );
   const [banner, setBanner] = useState<string | null>(null);
   const [conflict, setConflict] = useState<DiskChange | null>(null);
   const [leave, setLeave] = useState(false);
@@ -195,6 +202,13 @@ export function App({ platform }: { platform: Platform }) {
     return () => dark.removeEventListener('change', apply);
   }, [appearance]);
 
+  const renderReadHtml = (text: string, docId: string | null) =>
+    renderToHtml(text, markdownParser.parse(text), {
+      positions: true,
+      sanitizeRawHtml,
+      resolveUrl: (url, kind) => (kind === 'image' ? platform.assets.urlFor(docId, url) : url),
+    }).html;
+
   const applyDisk = (change: DiskChange) => {
     if (!document.current || document.current.id !== change.id) return;
     if (editor.current?.isComposing() || saving.current) {
@@ -219,6 +233,7 @@ export function App({ platform }: { platform: Platform }) {
     markDirty(decision.text !== change.text);
     metricsStore.setLength(decision.text.length);
     setStatus(decision.text === change.text ? t('saved') : t('modified'));
+    if (viewMode.current === 'read') setReadHtml(renderReadHtml(decision.text, change.id));
     if (decision.kind === 'merged') setBanner(t('externalMerged'));
   };
   diskRef.current = applyDisk;
@@ -320,14 +335,20 @@ export function App({ platform }: { platform: Platform }) {
         setPresent(true);
         editor.current?.setText(loaded.text);
         editor.current?.setReadonly(loaded.readonly);
-        editor.current?.setMode(loaded.largeFile ? 'source' : 'live');
-        setView(loaded.largeFile ? 'source' : 'live');
+        if (loaded.largeFile) {
+          editor.current?.setMode('source');
+          setView('source');
+        } else {
+          editor.current?.setMode('live');
+          setReadHtml(renderReadHtml(loaded.text, loaded.id));
+          setView('read');
+        }
         markDirty(false);
         metricsStore.setLength(loaded.text.length);
         setStatus(loaded.readonly ? t('readonly') : t('saved'));
         setBanner(null);
         setConflict(null);
-        editor.current?.focus();
+        if (loaded.largeFile) editor.current?.focus();
       } catch (error) {
         showError(error);
       }
@@ -840,8 +861,11 @@ export function App({ platform }: { platform: Platform }) {
                     className="outline-item"
                     style={{ paddingLeft: `${12 + (heading.level - 1) * 12}px` }}
                     onClick={() => {
-                      changeView('live');
-                      editor.current?.scrollToPos(heading.from);
+                      if (view === 'read' || prototype) {
+                        globalThis.document.getElementById(heading.id)?.scrollIntoView();
+                      } else {
+                        editor.current?.scrollToPos(heading.from);
+                      }
                     }}
                   >
                     {heading.text}
@@ -1032,12 +1056,12 @@ export function App({ platform }: { platform: Platform }) {
                   }}
                   onDoubleClick={(event) => {
                     const block = (event.target as HTMLElement).closest<HTMLElement>('[data-pos]');
-                    if (block) {
-                      changeView('live');
-                      requestAnimationFrame(() =>
-                        editor.current?.scrollToPos(Number(block.dataset.pos?.split('-')[0] ?? 0)),
-                      );
-                    }
+                    changeView('live');
+                    requestAnimationFrame(() => {
+                      if (block)
+                        editor.current?.scrollToPos(Number(block.dataset.pos?.split('-')[0] ?? 0));
+                      else editor.current?.focus();
+                    });
                   }}
                 >
                   <article className="content" dangerouslySetInnerHTML={{ __html: readHtml }} />
