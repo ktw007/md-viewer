@@ -12,6 +12,11 @@ test('default read mode enters live edit on double click and preserves undo acro
   await page.locator('.reading-pane p').first().dblclick();
   await expect(page.locator('.cm-editor')).toBeVisible();
   await expect(page.getByRole('combobox', { name: '视图' })).toHaveValue('live');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.reading-pane')).toBeVisible();
+  await expect(page.getByRole('combobox', { name: '视图' })).toHaveValue('read');
+  await page.locator('.reading-pane p').first().dblclick();
+  await expect(page.locator('.cm-editor')).toBeVisible();
   await page.locator('.cm-editor').evaluate((element) => {
     element.setAttribute('data-instance', 'original');
   });

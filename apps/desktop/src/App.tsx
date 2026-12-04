@@ -634,8 +634,23 @@ export function App({ platform }: { platform: Platform }) {
     })),
   ];
   keydownRef.current = (event: KeyboardEvent) => {
-    if (!(event.ctrlKey || event.metaKey) || benchmarkRunning || editor.current?.isComposing())
+    if (benchmarkRunning || editor.current?.isComposing()) return;
+    if (
+      event.key === 'Escape' &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.altKey &&
+      !event.shiftKey
+    ) {
+      if (palette || settings || leave) return;
+      if (host.current?.querySelector('.cm-search')) return;
+      if (view !== 'read' && !docInfo?.largeFile) {
+        event.preventDefault();
+        changeView('read');
+      }
       return;
+    }
+    if (!(event.ctrlKey || event.metaKey)) return;
     const key = event.key.toLowerCase();
     let action: (() => void) | undefined;
     if (key === 's')
