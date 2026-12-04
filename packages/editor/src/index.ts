@@ -2,12 +2,7 @@ import { Compartment, EditorState, Transaction } from '@codemirror/state';
 import type { ChangeSpec, Extension } from '@codemirror/state';
 import { EditorView, drawSelection, keymap } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
-import {
-  defaultHighlightStyle,
-  syntaxHighlighting,
-  syntaxTree,
-  syntaxTreeAvailable,
-} from '@codemirror/language';
+import { syntaxHighlighting, syntaxTree, syntaxTreeAvailable } from '@codemirror/language';
 import { markdown } from '@codemirror/lang-markdown';
 import { searchKeymap, openSearchPanel } from '@codemirror/search';
 import { markdownExtensions, markdownParser, getHeadings, safeUrl } from '@md-viewer/markdown';
@@ -15,6 +10,7 @@ import type { Heading } from '@md-viewer/markdown';
 import { inlinePreview } from './preview/inline';
 import { assetResolver, blockPreview } from './preview/blocks';
 import { compositionEffect, focusEffect, focusTracking, previewContext } from './preview/context';
+import { editorialHighlightStyle } from './theme';
 
 export type EditorMode = 'live' | 'source';
 export { renderFormula } from './preview/widgets';
@@ -56,7 +52,7 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
     history(),
     drawSelection(),
     EditorView.lineWrapping,
-    syntaxHighlighting(defaultHighlightStyle),
+    syntaxHighlighting(editorialHighlightStyle),
     keymap.of([...searchKeymap, ...defaultKeymap, ...historyKeymap]),
     previewContext,
     focusTracking,

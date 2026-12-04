@@ -134,3 +134,19 @@ it('focus and blur toggle only the selected block without disturbing remote bloc
   const blurred = state.update({ effects: focusEffect.of(false) }).state;
   expect(blockRanges(blurred)).toHaveLength(2); // both table and formula replaced
 });
+it('styles fenced code blocks as cards with language badge and reveals fences when focused', () => {
+  const doc = '前文\n\n```cpp\nint x = 1;\n```\n\n后文';
+  const state = stateFor(doc);
+  const outside = buildInline(state, [{ from: 0, to: state.doc.length }], context(0));
+  expect(
+    outside.filter((item) => item.kind === 'line' && item.className?.includes('cm-codeblock-line')),
+  ).toHaveLength(3);
+  expect(outside.some((item) => item.kind === 'code-lang' && item.source === 'cpp')).toBe(true);
+  expect(outside.some((item) => item.kind === 'hide')).toBe(true);
+  const inside = buildInline(
+    state,
+    [{ from: 0, to: state.doc.length }],
+    context(doc.indexOf('int x')),
+  );
+  expect(inside.some((item) => item.kind === 'code-lang')).toBe(false);
+});
