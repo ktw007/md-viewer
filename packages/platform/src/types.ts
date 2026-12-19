@@ -57,6 +57,7 @@ export interface Platform {
   docs: {
     open(path: string): Promise<OpenedDoc>;
     save(id: DocId, request: SaveRequest): Promise<SaveOutcome>;
+    saveAs(text: string, defaultName?: string): Promise<OpenedDoc | null>;
     close(id: DocId): Promise<void>;
     onChangedOnDisk(callback: (event: DiskChange) => void): Promise<Unsubscribe>;
     onRemoved(callback: (id: DocId) => void): Promise<Unsubscribe>;

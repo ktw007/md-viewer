@@ -216,6 +216,100 @@ pub async fn docs_save(app: AppHandle, id: String, request: SaveRequest) -> Resu
 }
 
 #[tauri::command]
+pub async fn docs_save_as(
+    app: AppHandle,
+    text: String,
+    default_name: Option<String>,
+) -> Result<Option<OpenedDoc>> {
+    blocking(app, move |app| {
+        let suggested = default_name
+            .filter(|name| !name.trim().is_empty())
+            .unwrap_or_else(|| "untitled.md".to_string());
+        let Some(file) = app
+            .dialog()
+            .file()
+            .set_file_name(&suggested)
+            .add_filter("Markdown", &["md", "markdown", "mdown", "mkd"])
+            .blocking_save_file()
+        else {
+            return Ok(None);
+        };
+        let mut path = file
+            .into_path()
+            .map_err(|error| FileError::new(ErrorKind::Io, error.to_string()))?;
+        if path.extension().is_none() {
+            path.set_extension("md");
+        }
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        std::fs::write(&path, text.as_bytes())?;
+        let state = app.state::<AppState>();
+        let path = state.scope.lock().unwrap().grant_file(&path)?;
+        let existing_id = state
+            .documents
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|(_, record)| record.path == path)
+            .map(|(id, _)| id.clone());
+        if let Some(id) = existing_id {
+            let actor = state
+                .documents
+                .lock()
+                .unwrap()
+                .get(&id)
+                .map(|record| record.actor.clone())
+                .unwrap();
+            return Ok(Some(OpenedDoc {
+                id,
+                path: path.to_string_lossy().into_owned(),
+                loaded: actor.read()?,
+            }));
+        }
+        let id = format!("doc-{}", state.next_id.fetch_add(1, Ordering::Relaxed));
+        let event_id = id.clone();
+        let event_app = app.clone();
+        let recovery_dir = app
+            .path()
+            .app_local_data_dir()
+            .map_err(|error| FileError::new(ErrorKind::Io, error.to_string()))?
+            .join("recovery");
+        let (actor, loaded) = DocumentActor::open(&path, &recovery_dir, move |event| {
+            if let Some(window) = event_app.get_webview_window("main") {
+                match event {
+                    DiskEvent::Changed(loaded) => {
+                        let _ = window.emit(
+                            "doc:changed-on-disk",
+                            DiskChange {
+                                id: event_id.clone(),
+                                loaded,
+                            },
+                        );
+                    }
+                    DiskEvent::Removed => {
+                        let _ = window.emit("doc:removed", event_id.clone());
+                    }
+                }
+            }
+        })?;
+        state.documents.lock().unwrap().insert(
+            id.clone(),
+            Record {
+                path: path.clone(),
+                actor,
+            },
+        );
+        Ok(Some(OpenedDoc {
+            id,
+            path: path.to_string_lossy().into_owned(),
+            loaded,
+        }))
+    })
+    .await
+}
+
+#[tauri::command]
 pub async fn docs_close(app: AppHandle, id: String) -> Result<()> {
     blocking(app, move |app| {
         app.state::<AppState>()
@@ -270,6 +364,7 @@ pub struct Startup {
 #[tauri::command]
 pub fn app_ready(app: AppHandle) -> Result<Startup> {
     let state = app.state::<AppState>();
+    state.frontend_ready.store(true, Ordering::Relaxed);
     if let Some(window) = app.get_webview_window("main") {
         window
             .show()

@@ -10,6 +10,7 @@ export function createTauriPlatform(): Platform {
     docs: {
       open: (path) => invoke('docs_open', { path }),
       save: (id, request) => invoke('docs_save', { id, request }),
+      saveAs: (text, defaultName) => invoke('docs_save_as', { text, defaultName }),
       close: (id) => invoke('docs_close', { id }),
       onChangedOnDisk: (callback) =>
         listen('doc:changed-on-disk', (event) =>

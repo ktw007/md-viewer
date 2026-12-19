@@ -1,4 +1,4 @@
-import type { ComponentType } from 'react';
+import type { ComponentType, MouseEvent } from 'react';
 import type { LucideProps } from 'lucide-react';
 
 export function IconButton({
@@ -10,7 +10,7 @@ export function IconButton({
 }: {
   icon: ComponentType<LucideProps>;
   label: string;
-  onClick?: () => void;
+  onClick?: (event: MouseEvent<HTMLButtonElement>) => void;
   disabled?: boolean;
   className?: string;
 }) {

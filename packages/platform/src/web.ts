@@ -61,6 +61,20 @@ export function createWebPlatform(
           durabilityConfirmed: true,
         };
       },
+      async saveAs(text: string, defaultName?: string) {
+        const clean = (defaultName?.trim() || 'untitled.md').replace(/[\\/]/g, '_');
+        const filename = /\.md$/i.test(clean) ? clean : `${clean}.md`;
+        let candidate = `/examples/${filename}`;
+        let index = 1;
+        while (files.has(candidate)) {
+          candidate = `/examples/${filename.replace(/\.md$/i, '')}-${index++}.md`;
+        }
+        files.set(candidate, text);
+        const loaded = await load(candidate);
+        const id = `web:${candidate}`;
+        ids.set(id, candidate);
+        return { ...loaded, id, path: candidate };
+      },
       async close(id) {
         ids.delete(id);
       },

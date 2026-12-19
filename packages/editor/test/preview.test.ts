@@ -6,6 +6,8 @@ import { buildInline } from '../src/preview/inline';
 import { buildBlocks, assetResolver, blockPreview } from '../src/preview/blocks';
 import { focusEffect, previewContext } from '../src/preview/context';
 import { isRevealed } from '../src/preview/reveal';
+import { extractBlockquoteText, extractCodeBlockText } from '../src/preview/copy';
+import { syntaxTree } from '@codemirror/language';
 
 const stateFor = (doc: string) =>
   EditorState.create({
@@ -149,4 +151,44 @@ it('styles fenced code blocks as cards with language badge and reveals fences wh
     context(doc.indexOf('int x')),
   );
   expect(inside.some((item) => item.kind === 'code-lang')).toBe(false);
+  expect(inside.some((item) => item.kind === 'copy' && item.copyKind === 'code')).toBe(true);
+});
+
+it('attaches copy decorations to top-level blockquotes and indented code blocks without duplicating nested quotes', () => {
+  const doc = '> 外层引用\n> > 内层引用\n\n    indented line 1\n    indented line 2';
+  const state = stateFor(doc);
+  const items = buildInline(state, [{ from: 0, to: state.doc.length }], context(0));
+  expect(
+    items.filter((item) => item.kind === 'copy' && item.copyKind === 'blockquote'),
+  ).toHaveLength(1);
+  expect(items.filter((item) => item.kind === 'copy' && item.copyKind === 'code')).toHaveLength(1);
+});
+
+it('extracts clean text from fenced code blocks, indented code blocks, and blockquotes', () => {
+  const fencedDoc = '```ts\nconst x = 1;\nconst y = 2;\n```';
+  const fencedState = stateFor(fencedDoc);
+  const fencedNode = syntaxTree(fencedState).topNode.firstChild!;
+  expect(extractCodeBlockText(fencedState, fencedNode)).toBe('const x = 1;\nconst y = 2;');
+
+  const indentedDoc = '    alpha\n    beta\n';
+  const indentedState = stateFor(indentedDoc);
+  const indentedNode = syntaxTree(indentedState).topNode.firstChild!;
+  expect(extractCodeBlockText(indentedState, indentedNode)).toBe('alpha\nbeta');
+
+  const quoteDoc = '> 第一行\n> 第二行';
+  const quoteState = stateFor(quoteDoc);
+  const quoteNode = syntaxTree(quoteState).topNode.firstChild!;
+  expect(extractBlockquoteText(quoteState, quoteNode)).toBe('第一行\n第二行');
+});
+
+it('decorates GitHub callout blockquotes with semantic classes and badge when unrevealed', () => {
+  const doc = '前文\n\n> [!WARNING]\n> 小心操作';
+  const state = stateFor(doc);
+  const items = buildInline(state, [{ from: 0, to: state.doc.length }], context(0));
+  expect(
+    items.some((item) => item.kind === 'line' && item.className?.includes('cm-callout-warning')),
+  ).toBe(true);
+  expect(items.some((item) => item.kind === 'callout-badge' && item.source === 'warning')).toBe(
+    true,
+  );
 });

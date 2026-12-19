@@ -23,6 +23,7 @@ struct AppState {
     documents: Mutex<HashMap<String, Record>>,
     pending_paths: Mutex<Vec<String>>,
     next_id: AtomicU64,
+    frontend_ready: AtomicBool,
     allow_close: AtomicBool,
     started: Instant,
     benchmark_output: Option<PathBuf>,
@@ -34,6 +35,7 @@ pub fn run() {
         documents: Mutex::new(HashMap::new()),
         pending_paths: Mutex::new(Vec::new()),
         next_id: AtomicU64::new(1),
+        frontend_ready: AtomicBool::new(false),
         allow_close: AtomicBool::new(false),
         started: Instant::now(),
         benchmark_output: std::env::var_os("MDV_M0_BENCHMARK_OUTPUT").map(PathBuf::from),
@@ -73,6 +75,7 @@ pub fn run() {
             commands::workspace_list,
             commands::docs_open,
             commands::docs_save,
+            commands::docs_save_as,
             commands::docs_close,
             commands::app_ready,
             commands::app_close,
@@ -101,10 +104,9 @@ pub fn run() {
                         }
                     }
                     tauri::WindowEvent::CloseRequested { api, .. } => {
-                        if !handle
-                            .state::<AppState>()
-                            .allow_close
-                            .load(Ordering::Relaxed)
+                        let state = handle.state::<AppState>();
+                        if state.frontend_ready.load(Ordering::Relaxed)
+                            && !state.allow_close.load(Ordering::Relaxed)
                         {
                             api.prevent_close();
                             if let Some(window) = handle.get_webview_window("main") {

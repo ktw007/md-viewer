@@ -162,3 +162,234 @@ test('prototype sidebar, settings and all three themes are clickable', async ({ 
   await page.getByRole('switch').click();
   await expect(page.getByRole('switch')).toHaveAttribute('aria-checked', 'false');
 });
+
+test('code blocks, plain text blocks, blockquotes, tables and formulas support one-click copy in read and live modes', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.goto('/');
+  const doc = [
+    '# 复制验证',
+    '',
+    '> 引用第一行',
+    '> 引用第二行',
+    '',
+    '```ts',
+    'const answer = 42;',
+    'console.log(answer);',
+    '```',
+    '',
+    '```',
+    '纯文本块一',
+    '纯文本块二',
+    '```',
+    '',
+    '| 列一 | 列二 |',
+    '| --- | --- |',
+    '| A | B |',
+    '',
+    '$$',
+    'E = mc^2',
+    '$$',
+  ].join('\n');
+
+  await page.getByRole('combobox', { name: '视图' }).selectOption('source');
+  await page.getByRole('textbox', { name: 'Markdown' }).click();
+  await page.keyboard.press('Control+a');
+  await page.keyboard.insertText(doc);
+  await page.getByRole('combobox', { name: '视图' }).selectOption('read');
+
+  const expected = [
+    '引用第一行\n引用第二行',
+    'const answer = 42;\nconsole.log(answer);',
+    '纯文本块一\n纯文本块二',
+    '列一\t列二\nA\tB',
+    'E = mc^2',
+  ];
+
+  const readButtons = page.locator('.reading-pane .copy-block-button');
+  await expect(readButtons).toHaveCount(expected.length);
+  for (let i = 0; i < expected.length; i++) {
+    const button = readButtons.nth(i);
+    await button.scrollIntoViewIfNeeded();
+    await button.click({ force: true });
+    await expect(button).toHaveAttribute('data-copied', 'true');
+    const copied = (await page.evaluate(() => navigator.clipboard.readText())).replace(
+      /\r\n/g,
+      '\n',
+    );
+    expect(copied).toBe(expected[i]);
+  }
+
+  // Double-clicking a copy button in read mode must not enter edit mode.
+  await readButtons.first().dblclick({ force: true });
+  await expect(page.getByRole('combobox', { name: '视图' })).toHaveValue('read');
+
+  // Verify copy buttons also work in live edit mode.
+  await page.getByRole('combobox', { name: '视图' }).selectOption('live');
+  const liveButtons = page.locator('.editor-host .copy-block-button');
+  await expect(liveButtons).toHaveCount(expected.length);
+  for (let i = 0; i < expected.length; i++) {
+    const button = liveButtons.nth(i);
+    await button.scrollIntoViewIfNeeded();
+    await button.click({ force: true });
+    await expect(button).toHaveAttribute('data-copied', 'true');
+    const copied = (await page.evaluate(() => navigator.clipboard.readText())).replace(
+      /\r\n/g,
+      '\n',
+    );
+    expect(copied).toBe(expected[i]);
+  }
+});
+
+test('live edit keeps editor-live styling, lands accurately on double-click, and lets any line be clicked and edited', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const doc = [
+    '# 主标题',
+    '',
+    '第一段文字用于测试。',
+    '',
+    '```python',
+    'def greet(name: str) -> str:',
+    '    text = f"Hi, {name}"',
+    '    return text',
+    '```',
+    '',
+    '代码块后面的普通行。',
+    '',
+    '```cpp',
+    'int main() {',
+    '    return 0;',
+    '}',
+    '```',
+    '',
+    '---',
+    '',
+    '底部的可编辑段落。',
+  ].join('\n');
+
+  await page.getByRole('combobox', { name: '视图' }).selectOption('source');
+  await page.getByRole('textbox', { name: 'Markdown' }).click();
+  await page.keyboard.press('Control+a');
+  await page.keyboard.insertText(doc);
+  await page.getByRole('combobox', { name: '视图' }).selectOption('read');
+
+  // Double-click the middle line of the Python code block and verify exact line & class preservation.
+  const pyCode = page.locator('.reading-pane pre[data-lang="python"] code');
+  await pyCode.scrollIntoViewIfNeeded();
+  const pyBox = await pyCode.boundingBox();
+  expect(pyBox).not.toBeNull();
+  await page.mouse.dblclick(pyBox!.x + 70, pyBox!.y + pyBox!.height * 0.52);
+
+  await expect(page.getByRole('combobox', { name: '视图' })).toHaveValue('live');
+  await expect(page.locator('.editor-host')).toHaveClass(/editor-live/);
+  await expect(page.locator('.status-left')).toContainText('7:');
+
+  // Click an arbitrary line after multiple code blocks and a horizontal rule, then type to edit it.
+  const bottomLine = page.locator('.cm-line', { hasText: '底部的可编辑段落。' });
+  await bottomLine.scrollIntoViewIfNeeded();
+  const bottomBox = await bottomLine.boundingBox();
+  expect(bottomBox).not.toBeNull();
+  const clickY = bottomBox!.y + bottomBox!.height / 2;
+  await page.mouse.click(bottomBox!.x + 40, clickY);
+
+  await expect(page.locator('.status-left')).toContainText('21:');
+  const cursorBox = await page.locator('.cm-cursor-primary').boundingBox();
+  expect(cursorBox).not.toBeNull();
+  expect(Math.abs(cursorBox!.y + cursorBox!.height / 2 - clickY)).toBeLessThan(18);
+
+  await page.keyboard.insertText('已编辑');
+  await expect(page.locator('.cm-line', { hasText: '已编辑' })).toContainText('可编辑段落');
+});
+
+test('syntax highlighting, frontmatter, callouts and clickable task checkboxes work in read and live modes', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const doc = [
+    '---',
+    'title: 架构笔记',
+    'author: md-viewer',
+    '---',
+    '',
+    '# 特性验证',
+    '',
+    '> [!TIP]',
+    '> 这是一条提示卡片。',
+    '',
+    '```ts',
+    'const answer = 42;',
+    '```',
+    '',
+    '- [ ] 待办事项',
+  ].join('\n');
+
+  await page.getByRole('combobox', { name: '视图' }).selectOption('source');
+  await page.getByRole('textbox', { name: 'Markdown' }).click();
+  await page.keyboard.press('Control+a');
+  await page.keyboard.insertText(doc);
+  await page.getByRole('combobox', { name: '视图' }).selectOption('read');
+
+  await expect(page.locator('.frontmatter-card')).toContainText('架构笔记');
+  await expect(page.locator('.callout-block.callout-tip')).toContainText('提示');
+  await expect(page.locator('.reading-pane pre .tok-keyword')).toHaveText('const');
+  await expect(page.locator('.reading-pane pre .tok-number')).toHaveText('42');
+
+  // Toggle task checkbox directly in read mode and verify source updated.
+  const checkbox = page.locator('.reading-pane input[type="checkbox"]').first();
+  await expect(checkbox).not.toBeChecked();
+  await checkbox.click();
+  await expect(checkbox).toBeChecked();
+
+  await page.getByRole('combobox', { name: '视图' }).selectOption('live');
+  await expect(page.locator('.editor-host .tok-keyword')).toHaveText('const');
+  await expect(page.locator('.editor-host .cm-callout-tip')).toHaveCount(2);
+
+  await page.getByRole('combobox', { name: '视图' }).selectOption('source');
+  await expect(page.locator('.cm-content')).toContainText('- [x] 待办事项');
+});
+
+test('multi-tab switching, save-as for new documents, settings persistence and editing shortcuts work', async ({
+  page,
+}) => {
+  await page.goto('/');
+
+  // Open two files into separate tabs and switch between them.
+  await page.getByRole('button', { name: '欢迎.md', exact: true }).click();
+  await page.getByRole('button', { name: '输入法验证.md', exact: true }).click();
+  await expect(page.locator('.document-tab')).toHaveCount(2);
+  await page.locator('.document-tab', { hasText: '欢迎.md' }).click();
+  await expect(page.locator('.reading-pane')).toContainText('让文字，回到纸面');
+
+  // Create a new document, use titlebar switcher, Markdown shortcuts (Ctrl+B & list Enter) and Save As (Ctrl+S).
+  await page.getByRole('button', { name: '新建文档', exact: true }).click();
+  await expect(page.locator('.document-tab')).toHaveCount(3);
+  await page.getByRole('textbox', { name: 'Markdown' }).click();
+  await page.keyboard.insertText('加粗词');
+  await page.keyboard.press('Control+a');
+  await page.keyboard.press('Control+b');
+  await expect(page.locator('.cm-content')).toContainText('**加粗词**');
+
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  await page.keyboard.insertText('- 第一项');
+  await page.keyboard.press('Enter');
+  await page.keyboard.insertText('第二项');
+  await page.locator('.mode-switcher').getByRole('button', { name: '源码' }).click();
+  await expect(page.locator('.cm-content')).toContainText('- 第二项');
+
+  // Pressing Ctrl+S on an unnamed new document invokes saveAs and marks saved.
+  await page.keyboard.press('Control+s');
+  await expect(page.getByTestId('save-status')).toHaveText('已保存');
+
+  // Persist theme setting across page reload.
+  await page.getByRole('button', { name: '设置', exact: true }).first().click();
+  await page.getByRole('dialog').getByRole('button', { name: '墨', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '关闭', exact: true }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'ink');
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'ink');
+});

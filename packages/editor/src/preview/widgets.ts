@@ -1,5 +1,6 @@
 import { WidgetType, EditorView } from '@codemirror/view';
 import { markdownParser, renderToHtml, safeUrl } from '@md-viewer/markdown';
+import { createCopyButton, extractTableText } from './copy';
 
 let katexPromise: Promise<typeof import('katex')> | undefined;
 const formulas = new Map<string, string>();
@@ -112,14 +113,21 @@ export class BlockWidget extends WidgetType {
     const element = document.createElement('div');
     element.className = `cm-preview-widget cm-widget-${this.kind}`;
     element.tabIndex = 0;
-    if (this.kind === 'table')
+    if (this.kind === 'table') {
       element.innerHTML = renderToHtml(this.source, markdownParser.parse(this.source), {
         positions: true,
       }).html;
-    else if (this.kind === 'rule') element.appendChild(document.createElement('hr'));
+      element.appendChild(
+        createCopyButton(() => extractTableText(element.querySelector('table')) || this.source),
+      );
+    } else if (this.kind === 'rule') element.appendChild(document.createElement('hr'));
     else if (this.kind === 'formula') {
-      element.textContent = this.source;
-      void renderFormula(element, this.source, true, view);
+      const body = document.createElement('div');
+      body.className = 'cm-formula-body';
+      body.textContent = this.source;
+      element.appendChild(body);
+      element.appendChild(createCopyButton(() => this.source));
+      void renderFormula(body, this.source, true, view);
     } else {
       const image = document.createElement('img');
       image.alt = this.source;
@@ -138,6 +146,7 @@ export class BlockWidget extends WidgetType {
       if (this.imageUrl) element.appendChild(image);
     }
     const reveal = (event: Event) => {
+      if (event.target instanceof Element && event.target.closest('.copy-block-button')) return;
       event.preventDefault();
       let from = view.posAtDOM(element);
       if (this.afterSource) from -= this.sourceLength;
@@ -159,7 +168,9 @@ export class BlockWidget extends WidgetType {
     const observer = new ResizeObserver(([entry]) => {
       if (entry) {
         if (heights.size >= 500) heights.delete(heights.keys().next().value!);
-        heights.set(this.key, entry.contentRect.height);
+        const measured =
+          entry.borderBoxSize?.[0]?.blockSize ?? element.getBoundingClientRect().height;
+        heights.set(this.key, measured);
         view.requestMeasure();
       }
     });

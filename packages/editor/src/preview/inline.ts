@@ -6,6 +6,30 @@ import type { RevealContext, Span } from './reveal';
 import { intersects, isRevealed, wholeLines } from './reveal';
 import { previewContext } from './context';
 import { FormulaWidget, BulletWidget } from './widgets';
+import { createCopyButton, extractBlockquoteText, extractCodeBlockText } from './copy';
+import type { MarkdownSyntaxNode } from './copy';
+import { toggleTaskCheckboxAt } from '../keymap';
+
+function findEnclosingNode(
+  state: EditorState,
+  pos: number,
+  names: readonly string[],
+  outermost = false,
+): MarkdownSyntaxNode | null {
+  for (const side of [-1, 1] as const) {
+    let cur: MarkdownSyntaxNode | null = syntaxTree(state).resolveInner(pos, side);
+    let found: MarkdownSyntaxNode | null = null;
+    while (cur) {
+      if (names.includes(cur.name)) {
+        found = cur;
+        if (!outermost) return found;
+      }
+      cur = cur.parent;
+    }
+    if (found) return found;
+  }
+  return null;
+}
 
 class CodeLangWidget extends WidgetType {
   constructor(readonly lang: string) {
@@ -14,14 +38,49 @@ class CodeLangWidget extends WidgetType {
   eq(other: CodeLangWidget) {
     return other.lang === this.lang;
   }
-  toDOM() {
+  toDOM(view: EditorView) {
+    const header = document.createElement('span');
+    header.className = 'cm-codeblock-header';
     const badge = document.createElement('span');
     badge.className = 'cm-codeblock-lang';
     badge.textContent = this.lang || 'text';
-    return badge;
+    const button = createCopyButton(() => {
+      const pos = view.posAtDOM(header);
+      const node = findEnclosingNode(view.state, pos, ['FencedCode', 'CodeBlock']);
+      return node ? extractCodeBlockText(view.state, node) : '';
+    });
+    header.append(badge, button);
+    return header;
+  }
+  ignoreEvent(event: Event) {
+    return event.target instanceof Element && Boolean(event.target.closest('.copy-block-button'));
+  }
+}
+
+class BlockCopyWidget extends WidgetType {
+  constructor(readonly blockKind: 'code' | 'blockquote') {
+    super();
+  }
+  eq(other: BlockCopyWidget) {
+    return other.blockKind === this.blockKind;
+  }
+  toDOM(view: EditorView) {
+    const anchor = document.createElement('span');
+    anchor.className = `cm-block-copy-anchor cm-block-copy-${this.blockKind}`;
+    const button = createCopyButton(() => {
+      const pos = view.posAtDOM(anchor);
+      if (this.blockKind === 'code') {
+        const node = findEnclosingNode(view.state, pos, ['FencedCode', 'CodeBlock']);
+        return node ? extractCodeBlockText(view.state, node) : '';
+      }
+      const node = findEnclosingNode(view.state, pos, ['Blockquote'], true);
+      return node ? extractBlockquoteText(view.state, node) : '';
+    });
+    anchor.appendChild(button);
+    return anchor;
   }
   ignoreEvent() {
-    return false;
+    return true;
   }
 }
 
@@ -32,11 +91,44 @@ class TaskCheckboxWidget extends WidgetType {
   eq(other: TaskCheckboxWidget) {
     return other.checked === this.checked;
   }
-  toDOM() {
+  toDOM(view: EditorView) {
     const box = document.createElement('span');
     box.className = this.checked ? 'cm-task-box cm-task-checked' : 'cm-task-box';
-    box.setAttribute('aria-hidden', 'true');
+    box.setAttribute('role', 'checkbox');
+    box.setAttribute('aria-checked', String(this.checked));
+    box.addEventListener('mousedown', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const pos = view.posAtDOM(box);
+      toggleTaskCheckboxAt(view, pos + 1);
+    });
     return box;
+  }
+  ignoreEvent() {
+    return true;
+  }
+}
+
+const CALLOUT_LABELS: Record<string, string> = {
+  note: '说明',
+  tip: '提示',
+  important: '重要',
+  warning: '注意',
+  caution: '警告',
+};
+
+class CalloutBadgeWidget extends WidgetType {
+  constructor(readonly calloutKind: string) {
+    super();
+  }
+  eq(other: CalloutBadgeWidget) {
+    return other.calloutKind === this.calloutKind;
+  }
+  toDOM() {
+    const badge = document.createElement('span');
+    badge.className = `cm-callout-badge cm-callout-badge-${this.calloutKind}`;
+    badge.textContent = CALLOUT_LABELS[this.calloutKind] ?? this.calloutKind.toUpperCase();
+    return badge;
   }
   ignoreEvent() {
     return false;
@@ -44,10 +136,20 @@ class TaskCheckboxWidget extends WidgetType {
 }
 
 export interface InlineDecoration extends Span {
-  kind: 'mark' | 'hide' | 'line' | 'formula' | 'bullet' | 'code-lang' | 'task';
+  kind:
+    | 'mark'
+    | 'hide'
+    | 'line'
+    | 'formula'
+    | 'bullet'
+    | 'code-lang'
+    | 'task'
+    | 'copy'
+    | 'callout-badge';
   className?: string;
   source?: string;
   checked?: boolean;
+  copyKind?: 'code' | 'blockquote';
 }
 const styles: Record<string, string> = {
   StrongEmphasis: 'cm-strong',
@@ -110,6 +212,9 @@ export function buildInline(
                   : 'EmphasisMark';
           for (const mark of node.getChildren(markName)) hide(mark.from, mark.to);
         } else if (ref.name === 'Link') {
+          if (/^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]$/i.test(text(ref.from, ref.to))) {
+            return false;
+          }
           const close = node
             .getChildren('LinkMark')
             .find((mark) => text(mark.from, mark.to) === ']');
@@ -146,9 +251,16 @@ export function buildInline(
         } else if (ref.name === 'Blockquote') {
           const firstLine = state.doc.lineAt(ref.from).number;
           const lastLine = state.doc.lineAt(ref.to).number;
+          const beginLine = state.doc.line(firstLine);
+          const calloutMatch =
+            /^[ \t]*>[ \t]*(\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\])[ \t]*$/i.exec(
+              beginLine.text,
+            );
+          const calloutKind = calloutMatch?.[2]?.toLowerCase();
           for (let n = firstLine; n <= lastLine; n++) {
             const line = state.doc.line(n);
             const classes = ['cm-blockquote-line'];
+            if (calloutKind) classes.push('cm-callout-line', `cm-callout-${calloutKind}`);
             if (n === firstLine) classes.push('cm-blockquote-begin');
             if (n === lastLine) classes.push('cm-blockquote-end');
             output.push({
@@ -156,6 +268,28 @@ export function buildInline(
               from: line.from,
               to: line.from,
               className: classes.join(' '),
+            });
+          }
+          if (calloutKind && calloutMatch?.[1]) {
+            const markerOffset = beginLine.text.indexOf(calloutMatch[1]);
+            const markerFrom = beginLine.from + markerOffset;
+            const markerTo = markerFrom + calloutMatch[1].length;
+            const lineRevealed = isRevealed({ from: beginLine.from, to: beginLine.to }, context);
+            if (!lineRevealed && markerOffset >= 0) {
+              output.push({
+                kind: 'callout-badge',
+                from: markerFrom,
+                to: markerTo,
+                source: calloutKind,
+              });
+            }
+          }
+          if (node.parent?.name !== 'Blockquote') {
+            output.push({
+              kind: 'copy',
+              from: beginLine.to,
+              to: beginLine.to,
+              copyKind: 'blockquote',
             });
           }
         } else if (ref.name === 'QuoteMark') {
@@ -190,8 +324,8 @@ export function buildInline(
               className: classes.join(' '),
             });
           }
+          const openLine = state.doc.line(firstLine);
           if (ref.name === 'FencedCode' && !blockRevealed) {
-            const openLine = state.doc.line(firstLine);
             const infoNode = node.getChild('CodeInfo');
             const lang = infoNode
               ? (text(infoNode.from, infoNode.to).trim().split(/\s/)[0] ?? '')
@@ -215,6 +349,13 @@ export function buildInline(
                 });
               }
             }
+          } else {
+            output.push({
+              kind: 'copy',
+              from: openLine.to,
+              to: openLine.to,
+              copyKind: 'code',
+            });
           }
           return false;
         }
@@ -227,11 +368,16 @@ export function buildInline(
 function decorations(items: InlineDecoration[]): DecorationSet {
   return Decoration.set(
     items
-      .filter((item) => item.kind === 'line' || item.from < item.to)
+      .filter((item) => item.kind === 'line' || item.kind === 'copy' || item.from < item.to)
       .map((item) => {
         switch (item.kind) {
           case 'line':
             return Decoration.line({ class: item.className }).range(item.from);
+          case 'copy':
+            return Decoration.widget({
+              widget: new BlockCopyWidget(item.copyKind ?? 'code'),
+              side: 1,
+            }).range(item.from);
           case 'hide':
             return Decoration.replace({}).range(item.from, item.to);
           case 'formula':
@@ -248,6 +394,10 @@ function decorations(items: InlineDecoration[]): DecorationSet {
           case 'task':
             return Decoration.replace({
               widget: new TaskCheckboxWidget(Boolean(item.checked)),
+            }).range(item.from, item.to);
+          case 'callout-badge':
+            return Decoration.replace({
+              widget: new CalloutBadgeWidget(item.source ?? 'note'),
             }).range(item.from, item.to);
           default:
             return Decoration.mark({ class: item.className }).range(item.from, item.to);
@@ -310,7 +460,8 @@ export const inlinePreview = ViewPlugin.fromClass(
       EditorView.atomicRanges.of(
         (view) =>
           view.plugin(plugin)?.decorations.update({
-            filter: (_from, _to, value) => value.spec.widget || value.spec.replace,
+            filter: (from, to, value) =>
+              from < to && (Boolean(value.spec.widget) || Boolean(value.spec.replace)),
           }) ?? Decoration.none,
       ),
   },

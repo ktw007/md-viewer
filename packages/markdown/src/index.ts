@@ -7,3 +7,7 @@ export const markdownParser = commonmark.configure(markdownExtensions);
 export { tags } from '@lezer/highlight';
 export { renderToHtml, escapeHtml, safeUrl, getHeadings } from './render/html';
 export type { Heading, RenderOptions, RenderResult } from './render/html';
+export { tokenizeCode, highlightCodeToHtml } from './syntax/code';
+export type { CodeToken, CodeTokenType } from './syntax/code';
+export { parseFrontmatter, getDocumentStats } from './syntax/frontmatter';
+export type { FrontmatterBlock, FrontmatterEntry, DocumentStats } from './syntax/frontmatter';
